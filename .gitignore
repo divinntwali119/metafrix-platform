@@ -55,3 +55,4 @@ data/
 media/
 var/
 bakckend/*.sqlite3.bak
+Caddyfile
