@@ -91,7 +91,7 @@ automatiquement et peuvent être consultés ou modifiés via `/profile/` et
 | `PUT`, `PATCH`, `DELETE /contact-emails/{id}/` | Update : `{ email?: string, type?: ContactEmailType }` | Ressource limitée au propriétaire. |
 | `GET /settings/` | — | Paramètres du compte et dépôts ignorés en lecture seule imbriquée. |
 | `PUT`, `PATCH /settings/` | Champs de `Settings` (ci-dessous) | Met à jour les paramètres du compte courant. `defaultNotifEmail` ne peut référencer qu’un e-mail de ce compte. |
-| `GET`, `POST /ignored-repositories/` | Création : `{ repo: number }` | Liste/ajoute un dépôt ignoré; le backend impose le compte Settings courant. `repo` est l’identifiant numérique du dépôt. |
+| `GET`, `POST /ignored-repositories/` | Création : `{ repo: string }` | Liste/ajoute un dépôt ignoré; le backend impose le compte Settings courant. `repo` est le slug du dépôt. |
 | `PUT`, `PATCH`, `DELETE /ignored-repositories/{id}/` | Update : `{ repo?: string }` | Ressource limitée au compte propriétaire. `userSettings` et `createdAt` sont en lecture seule. |
 
 ### Types JSON compte/profil
@@ -174,7 +174,7 @@ type Settings = {
 };
 
 type IgnoredRepository = {
-  repo: number; // identifiant numérique Repository
+  repo: string; // slug Repository
   userSettings: number; // lecture seule
   createdAt: string; // "YYYY-MM-DD HH:mm"
 };
@@ -223,10 +223,10 @@ de collaboration visibles dans son organisation.
 | `PATCH`, `DELETE /organizations/{slug}/members/{user_id}/` | Owner/admin | `PATCH { role: "admin" \| "member" }` | Modifier un rôle ou retirer le membre. Seul le propriétaire peut nommer un admin; le propriétaire ne peut pas être retiré/modifié ici; un admin ne peut pas retirer un autre admin. |
 | `GET /organizations/{slug}/repositories/` | Public | — | Liste non paginée des dépôts publics associés. |
 | `POST /organizations/{slug}/repositories/` | Owner/admin | `{ repositoryId: string }` | Associe un dépôt public possédé par l’utilisateur; `{ repositoryId, created }`. |
-| `DELETE /organizations/{slug}/repositories/{repository_id}/` | Owner/admin | — | Retire l’association, `204`. Voir la limite d’identifiant numérique ci-dessous. |
+| `DELETE /organizations/{slug}/repositories/{repository_id}/` | Owner/admin | — | Retire l’association via le slug du dépôt, `204`. |
 | `GET`, `POST /teams/` | Membre requis pour l’organisation | Création : `{ name: string, organisationSlug: string, createdById?: number \| null, imageProfile?: File }` | Liste des teams auxquelles l’appelant appartient ou crée une team. `slug` est généré. |
 | `GET`, `PUT`, `PATCH`, `DELETE /teams/{slug}/` | Membre de l’organisation de la team | Update via champs Team | CRUD filtré par appartenance. Les détails membres/boards dépendent de la session et du serializer. |
-| `GET`, `POST /boards/` | Membre de l’organisation de la team | Création : `{ name: string, teamSlug: string, repoSlug: string \| number, deadline?: string \| null }` | Malgré son nom historique, `repoSlug` reçoit l’identifiant primaire numérique du dépôt; `teamSlug` reste le slug de Team. La réponse inclut le dépôt et les champs imbriqués quand disponibles. |
+| `GET`, `POST /boards/` | Membre de l’organisation de la team | Création : `{ name: string, teamSlug: string, repoSlug: string, deadline?: string \| null }` | `repoSlug` reçoit le slug primaire du dépôt; `teamSlug` est le slug de Team. La réponse inclut le dépôt et les champs imbriqués quand disponibles. |
 | `GET`, `PUT`, `PATCH`, `DELETE /boards/{id}/` | Membre de l’organisation de la team | `id` UUID | CRUD filtré par appartenance. |
 | `GET`, `POST /notes/` | Membre de l’organisation du board | Création : `{ title: string, description?: string \| null, boardId: string, authorId?: string \| null, color?: NoteColor }` | Création/réponse Note; `authorId` est l’identifiant UUID d’un `Member`, pas un username. |
 | `GET`, `PUT`, `PATCH`, `DELETE /notes/{id}/` | Membre de l’organisation du board | `id` UUID | CRUD sur la note. |
@@ -241,7 +241,7 @@ de collaboration visibles dans son organisation.
 Les identifiants des organisations, boards, notes, attachments, todo-lists et
 tasks sont des UUID au format chaîne. Le slug de team est une chaîne.
 `boardId`/`todoListId` sont des UUID; `teamSlug`, `organisationSlug` et
-`repoSlug` est l’identifiant numérique du dépôt (le nom du champ reste historique); `teamSlug` est un slug. `createdById` est l’identifiant numérique du compte
+`repoSlug` est le slug du dépôt (le nom du champ reste historique); `teamSlug` est un slug. `createdById` est l’identifiant numérique du compte
 User. `authorId`, `uploadedById` et `assignedToId` sont des UUID de `Member`.
 Ces références sont acceptées en écriture et ne sont pas incluses dans la
 réponse sous ces mêmes clés. Les clés de réponse correspondantes sont
@@ -345,9 +345,8 @@ type Task = {
 
 - Le routeur des membres d’organisation attend l’identifiant numérique de
   l’utilisateur dans `{user_id}`; ne pas lui passer son username.
-- Les routes de dépôt des organisations reçoivent l’identifiant numérique
-  Repository sous forme de chaîne dans l’URL; cette valeur correspond à la clé
-  primaire du dépôt.
+- Les routes de dépôt des organisations reçoivent le slug Repository dans l’URL;
+  cette valeur correspond à la clé primaire du dépôt.
 - Les permissions CRUD des ressources team/board/note/attachment/todo/task
   vérifient l’appartenance à l’organisation, pas le rôle `owner/admin/member`.
   Pour les créations, le backend vérifie le lien via `organisationSlug`,
@@ -359,18 +358,19 @@ type Task = {
 
 ## Dépôts, Git, issues et pull requests
 
-Les dépôts utilisent la clé primaire numérique auto-incrémentée définie par les
-migrations. Le DTO expose `id` comme une chaîne numérique, et les routes
-`repository_id` utilisent cette même clé. `isPrivate` est un booléen dans l’API,
-même si le modèle stocke une valeur textuelle. Un dépôt privé est volontairement
-indistinguable d’un dépôt absent pour un non-propriétaire.
+Les dépôts utilisent comme clé primaire un slug généré à la création à partir du
+username du propriétaire et du nom du dépôt (par exemple `owner-my-repo`).
+Le DTO expose ce slug dans `id`, et les routes `repository_id` utilisent cette
+même valeur. `isPrivate` est un booléen dans l’API, même si le modèle stocke une
+valeur textuelle. Un dépôt privé est volontairement indistinguable d’un dépôt
+absent pour un non-propriétaire.
 
 | Méthode et route | Accès | Entrée / query | Réponse / comportement |
 | --- | --- | --- | --- |
 | `GET /repositories/?owner=&search=&page=&page_size=` | Public | Recherche par nom, username propriétaire, description ou langage; `page_size` max 100 | Liste paginée des dépôts publics et des dépôts privés du compte connecté. |
 | `POST /repositories/` | Authentifié | `{ name: string, description?: string, isPrivate?: boolean, language?: string, topics?: string[], license?: string \| null, initializeReadme?: boolean, ... }` | Crée dépôt Git et settings; `201 Repository`. Nom 1–120 caractères alphanumériques, `.`, `_`, `-`; max 20 topics de 40 caractères. |
 | `GET /repositories/{owner}/{name}/` | Public ou propriétaire | — | Détail Repository; `404` pour dépôt privé non autorisé. |
-| `PATCH /repositories/{repository_id}/` | Propriétaire authentifié | `{ description?: string \| null, isPrivate?: boolean }` | Modifie uniquement description/visibilité; `repository_id` est l’identifiant numérique exposé en chaîne dans le DTO. |
+| `PATCH /repositories/{repository_id}/` | Propriétaire authentifié | `{ description?: string \| null, isPrivate?: boolean }` | Modifie uniquement description/visibilité; `repository_id` est le slug exposé dans `Repository.id`. |
 | `GET /repositories/{repository_id}/branches/` | Public ou propriétaire | — | `{ results: string[] }` branches Git. |
 | `GET /repositories/{repository_id}/tree/?path=&branch=` | Public ou propriétaire | `path`, `branch` facultatifs | `{ results: ... }` entrée d’arborescence. |
 | `GET /repositories/{repository_id}/blob/?path=&branch=` | Public ou propriétaire | `path`, `branch` facultatifs | Contenu texte; chemin invalide 400, fichier absent 404, blob trop volumineux 413, binaire 415. |
@@ -387,7 +387,7 @@ uniquement l’état et le compteur, et aucune route ne liste les étoiles.
 
 ```ts
 type Repository = {
-  id: string; // identifiant numérique sérialisé en chaîne
+  id: string; // slug du dépôt
   name: string;
   owner: User;
   description: string | null;
@@ -442,9 +442,8 @@ type PullRequest = {
 ```
 
 Les routes Git, metadata, star, watch, issues et pulls reçoivent toutes
-l’identifiant numérique retourné par `Repository.id`. Le chemin du dépôt Git
-sur disque reste basé sur le propriétaire et le nom du dépôt, pas sur un slug
-stocké dans la base.
+le slug retourné par `Repository.id`. Le chemin du dépôt Git sur disque reste
+basé sur l’identifiant du propriétaire et le nom du dépôt.
 
 ## Publications et fil social
 

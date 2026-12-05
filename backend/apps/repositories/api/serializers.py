@@ -29,7 +29,7 @@ class RepositoryAccessField(serializers.Field):
 
 # Repository serializer
 class RepositorySerializer(serializers.ModelSerializer):
-    id = serializers.CharField(read_only=True)
+    id = serializers.CharField(source='pk', read_only=True)
     owner = UserSerializer(read_only=True)
     isPrivate = RepositoryAccessField(source='access', required=False, default=False)
     defaultBranch = serializers.CharField(source='default_branch', read_only=True)

@@ -39,7 +39,8 @@ Références : [proxy backend](../src/lib/server/backend-proxy.ts), [routes util
 - Les dépôts privés sont masqués aux utilisateurs non autorisés.
 
 Références : [configuration Django](../backend/config/settings.py),
-[lecteur Git](../backend/apps/git_server/git_reader.py),
+[outils Git bare](../backend/apps/git_server/git_tools.py),
+[services des dépôts](../backend/apps/repositories/services.py),
 [API des dépôts](../backend/apps/repositories/api/views.py),
 [URLConf API](../backend/apps/api/urls.py).
 

@@ -8,13 +8,15 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APITestCase
 
 from apps.users.models import User
-from apps.git_server.git_reader import (
+from apps.git_server.git_tools import (
 	InvalidGitPath,
+	validate_tree_path,
+)
+from .services import (
 	list_repository_branches,
 	list_repository_commits,
 	read_repository_blob,
 	read_repository_tree,
-	validate_tree_path,
 )
 from .models import Issue, Repository, RepositorySettings
 
@@ -33,6 +35,16 @@ class RepositoryApiTests(APITestCase):
 			password="Another-Unique-Password-482!",
 			expertise_domain=User.Domain.OTHER,
 		)
+
+	def test_repository_primary_key_is_generated_from_owner_and_name(self):
+		repository = Repository.objects.create(
+			owner=self.owner,
+			name="slug-project",
+			access=Repository.Access.PUBLIC,
+		)
+
+		self.assertEqual(repository.pk, "owner-slug-project")
+		self.assertEqual(repository.slug, repository.pk)
 
 	def test_private_repository_is_hidden_from_other_users(self):
 		private_repo = Repository.objects.create(
@@ -237,6 +249,36 @@ class RepositoryApiTests(APITestCase):
 
 		self.assertEqual(response.status_code, 404)
 		read_tree.assert_not_called()
+
+	def test_private_repository_api_is_hidden_from_non_owners(self):
+		repository = Repository.objects.create(
+			owner=self.owner,
+			name="private-api",
+			access=Repository.Access.PRIVATE,
+		)
+		self.client.force_authenticate(self.other_user)
+
+		for endpoint, method in (
+			("issues/", self.client.get),
+			("pulls/", self.client.get),
+			("star/", self.client.put),
+			("watch/", self.client.put),
+		):
+			with self.subTest(endpoint=endpoint):
+				response = method(f"/api/repositories/{repository.pk}/{endpoint}")
+				self.assertEqual(response.status_code, 404)
+
+	def test_public_repository_issues_are_readable_without_authentication(self):
+		repository = Repository.objects.create(
+			owner=self.owner,
+			name="public-issues",
+			access=Repository.Access.PUBLIC,
+		)
+
+		response = self.client.get(f"/api/repositories/{repository.pk}/issues/")
+
+		self.assertEqual(response.status_code, 200, response.data)
+		self.assertEqual(response.data["count"], 0)
 
 	@patch("apps.repositories.api.views.create_repo_from_data")
 	def test_authenticated_user_can_create_a_repository(self, create_git_repository):
