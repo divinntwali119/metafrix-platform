@@ -47,9 +47,9 @@ from .serializers import (
 )
 
 
-def get_visible_repository(request: Request, view, repository_id: str) -> Repository:
+def get_visible_repository(request: Request, view, owner: str, name: str) -> Repository:
     repository_query = Repository.objects.select_related("owner", "settings").filter(
-        pk=repository_id
+        owner__username=owner, name=name 
     )
     if request.user.is_authenticated:
         repository_query = repository_query.filter(
@@ -115,21 +115,21 @@ def git_read_response(operation: Callable[[], Any]) -> Response:
 class RepositoryGitReadView(APIView):
     permission_classes = [RepositoryReadPermission]
 
-    def get_repository(self, request, repository_id: str) -> Repository:
-        return get_visible_repository(request, self, repository_id)
+    def get_repository(self, request, owner: str, name: str) -> Repository:
+        return get_visible_repository(request, self, owner, name)
 
 
 class RepositoryBranchesView(RepositoryGitReadView):
-    def get(self, request, repository_id: str) -> Response:
-        repository = self.get_repository(request, repository_id)
+    def get(self, request, owner: str, name: str) -> Response:
+        repository = self.get_repository(request, owner, name)
         return git_read_response(
             lambda: {"results": list_repository_branches(repository)}
         )
 
 
 class RepositoryTreeView(RepositoryGitReadView):
-    def get(self, request, repository_id: str) -> Response:
-        repository = self.get_repository(request, repository_id)
+    def get(self, request, owner: str, name: str) -> Response:
+        repository = self.get_repository(request, owner, name)
         path = request.query_params.get("path", "")
         branch = request.query_params.get("branch")
         return git_read_response(
@@ -144,8 +144,8 @@ class RepositoryTreeView(RepositoryGitReadView):
 
 
 class RepositoryBlobView(RepositoryGitReadView):
-    def get(self, request, repository_id: str) -> Response:
-        repository = self.get_repository(request, repository_id)
+    def get(self, request, owner: str, name: str) -> Response:
+        repository = self.get_repository(request, owner, name)
         path = request.query_params.get("path", "")
         branch = request.query_params.get("branch")
         return git_read_response(
@@ -180,8 +180,8 @@ def git_commit_author(commit: dict, request) -> dict:
 
 
 class RepositoryCommitsView(RepositoryGitReadView):
-    def get(self, request, repository_id: str) -> Response:
-        repository = self.get_repository(request, repository_id)
+    def get(self, request, owner: str, name: str) -> Response:
+        repository = self.get_repository(request, owner, name)
         branch = request.query_params.get("branch")
         try:
             limit = int(request.query_params.get("limit", "100"))
@@ -217,13 +217,13 @@ class RepositoryCommitsView(RepositoryGitReadView):
 class RepositoryStarView(APIView):
     permission_classes = [RepositoryInteractionPermission]
 
-    def put(self, request, repository_id: str) -> Response:
-        repository = get_visible_repository(request, self, repository_id)
+    def put(self, request, owner: str, name: str) -> Response:
+        repository = get_visible_repository(request, self, owner, name)
         Star.objects.get_or_create(repo=repository, starred_by=request.user)
         return Response({"isStarred": True, "starsCount": repository.stars.count()})
 
-    def delete(self, request, repository_id: str) -> Response:
-        repository = get_visible_repository(request, self, repository_id)
+    def delete(self, request, owner: str, name: str) -> Response:
+        repository = get_visible_repository(request, self, owner, name)
         repository.stars.filter(starred_by=request.user).delete()
         return Response({"isStarred": False, "starsCount": repository.stars.count()})
 
@@ -231,15 +231,15 @@ class RepositoryStarView(APIView):
 class RepositoryWatchView(APIView):
     permission_classes = [RepositoryInteractionPermission]
 
-    def put(self, request, repository_id: str) -> Response:
-        repository = get_visible_repository(request, self, repository_id)
+    def put(self, request, owner: str, name: str) -> Response:
+        repository = get_visible_repository(request, self, owner, name)
         Watcher.objects.get_or_create(repo=repository, watched_by=request.user)
         return Response(
             {"isWatching": True, "watchersCount": repository.watchers.count()}
         )
 
-    def delete(self, request, repository_id: str) -> Response:
-        repository = get_visible_repository(request, self, repository_id)
+    def delete(self, request, owner: str, name: str) -> Response:
+        repository = get_visible_repository(request, self, owner, name)
         repository.watchers.filter(watched_by=request.user).delete()
         return Response(
             {"isWatching": False, "watchersCount": repository.watchers.count()}
@@ -387,10 +387,10 @@ class RepositoryDetailView(APIView):
 class RepositoryMetadataView(APIView):
     permission_classes = [RepositoryMetadataPermission]
 
-    def patch(self, request, repository_id: str) -> Response:
+    def patch(self, request, owner: str, name: str) -> Response:
         repository = Repository.objects.filter(
-            pk=repository_id,
-            owner=request.user,
+            owner=owner,
+            name=name,
         ).first()
         if repository is None:
             raise Http404
@@ -423,8 +423,8 @@ class IssueListCreateView(APIView):
     permission_classes = [IssuePermission]
     pagination_class = PageNumberPagination
 
-    def get(self, request, repository_id: str) -> Response:
-        repository = get_visible_repository(request, self, repository_id)
+    def get(self, request, owner: str, name: str) -> Response:
+        repository = get_visible_repository(request, self, owner, name)
         queryset = Issue.objects.filter(repo=repository).select_related(
             "submitted_by"
         ).order_by("-submitted_at")
@@ -434,8 +434,8 @@ class IssueListCreateView(APIView):
             IssueSerializer(page, many=True, context={"request": request}).data
         )
 
-    def post(self, request, repository_id: str) -> Response:
-        repository = get_visible_repository(request, self, repository_id)
+    def post(self, request, owner: str, name: str) -> Response:
+        repository = get_visible_repository(request, self, owner, name)
         repository_settings = getattr(repository, "settings", None)
         if repository_settings and not repository_settings.issues_enabled:
             return Response(
@@ -458,8 +458,8 @@ class PullRequestListCreateView(APIView):
     permission_classes = [PullRequestPermission]
     pagination_class = PageNumberPagination
 
-    def get(self, request, repository_id: str) -> Response:
-        repository = get_visible_repository(request, self, repository_id)
+    def get(self, request, owner: str, name: str) -> Response:
+        repository = get_visible_repository(request, self, owner, name)
         queryset = PullRequest.objects.filter(repo=repository).select_related(
             "submitted_by"
         ).order_by("-submitted_at")
@@ -469,8 +469,8 @@ class PullRequestListCreateView(APIView):
             PullRequestSerializer(page, many=True, context={"request": request}).data
         )
 
-    def post(self, request, repository_id: str) -> Response:
-        repository = get_visible_repository(request, self, repository_id)
+    def post(self, request, owner: str, name: str) -> Response:
+        repository = get_visible_repository(request, self, owner, name)
         repository_settings = getattr(repository, "settings", None)
         if repository_settings and not repository_settings.pull_requests_enabled:
             return Response(

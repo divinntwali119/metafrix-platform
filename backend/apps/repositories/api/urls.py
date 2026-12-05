@@ -19,47 +19,47 @@ app_name = "repositories"
 urlpatterns = [
     path("repositories/", RepositoryListCreateView.as_view(), name="repository-list-create"),
     path(
-        "repositories/<str:repository_id>/",
+        "repositories/<str:owner>/<str:name>/",
         RepositoryMetadataView.as_view(),
         name="repository-metadata",
     ),
     path(
-        "repositories/<str:repository_id>/branches/",
+        "repositories/<str:owner>/<str:name>/branches/",
         RepositoryBranchesView.as_view(),
         name="repository-branches",
     ),
     path(
-        "repositories/<str:repository_id>/tree/",
+        "repositories/<str:owner>/<str:name>/tree/",
         RepositoryTreeView.as_view(),
         name="repository-tree",
     ),
     path(
-        "repositories/<str:repository_id>/blob/",
+        "repositories/<str:owner>/<str:name>/blob/",
         RepositoryBlobView.as_view(),
         name="repository-blob",
     ),
     path(
-        "repositories/<str:repository_id>/commits/",
+        "repositories/<str:owner>/<str:name>/commits/",
         RepositoryCommitsView.as_view(),
         name="repository-commits",
     ),
     path(
-        "repositories/<str:repository_id>/star/",
+        "repositories/<str:owner>/<str:name>/star/",
         RepositoryStarView.as_view(),
         name="repository-star",
     ),
     path(
-        "repositories/<str:repository_id>/watch/",
+        "repositories/<str:owner>/<str:name>/watch/",
         RepositoryWatchView.as_view(),
         name="repository-watch",
     ),
     path(
-        "repositories/<str:repository_id>/issues/",
+        "repositories/<str:owner>/<str:name>/issues/",
         IssueListCreateView.as_view(),
         name="repository-issues",
     ),
     path(
-        "repositories/<str:repository_id>/pulls/",
+        "repositories/<str:owner>/<str:name>/pulls/",
         PullRequestListCreateView.as_view(),
         name="repository-pull-requests",
     ),
