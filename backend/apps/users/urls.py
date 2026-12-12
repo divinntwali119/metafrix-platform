@@ -1,6 +1,6 @@
 from django.urls import include, path
 
-from .views import (
+from api.views import (
 	CurrentUserView,
 	DeveloperDetailView,
 	DeveloperFollowView,
