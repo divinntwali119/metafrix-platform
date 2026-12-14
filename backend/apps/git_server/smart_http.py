@@ -8,7 +8,7 @@ from typing import cast
 
 from django.http import HttpRequest, StreamingHttpResponse
 
-CHUNK_SIZE: int = 64 * 1024
+CHUNK_SIZE = 64 * 1024
 FORWARDED_HEADERS: frozenset[str] = frozenset({"content-type", "cache-control", "expires", "pragma"})
 
 
@@ -25,21 +25,21 @@ def build_environ(request: HttpRequest, project_root: Path, path_info: str, remo
         "REMOTE_ADDR": request.META.get("REMOTE_ADDR", ""),
     }
     for key in ("CONTENT_LENGTH", "HTTP_CONTENT_ENCODING", "HTTP_GIT_PROTOCOL"):
-        value: str = request.META.get(key, "")
+        value = request.META.get(key, "")
         if value:
             environ[key] = value
     if remote_user is not None:
-        environ["REMOTE_USER"] = remote_user  # sans lui, git refuse les pushs
+        environ["REMOTE_USER"] = remote_user
     return environ
 
 
 def iter_request_body(request: HttpRequest) -> Iterator[bytes]:
     source = request.META["wsgi.input"]
-    raw_length: str = request.META.get("CONTENT_LENGTH", "")
-    remaining: int | None = int(raw_length) if raw_length.isdigit() else None
+    raw_length = request.META.get("CONTENT_LENGTH", "")
+    remaining = int(raw_length) if raw_length.isdigit() else None
     while remaining is None or remaining > 0:
-        size: int = CHUNK_SIZE if remaining is None else min(CHUNK_SIZE, remaining)
-        chunk: bytes = source.read(size)
+        size = CHUNK_SIZE if remaining is None else min(CHUNK_SIZE, remaining)
+        chunk = source.read(size)
         if not chunk:
             return
         if remaining is not None:
@@ -61,11 +61,11 @@ def feed_stdin(chunks: Iterator[bytes], stdin: BufferedWriter) -> None:
 
 
 def read_cgi_headers(stdout: BufferedReader) -> tuple[int, dict[str, str]]:
-    status: int = 200
+    status = 200
     headers: dict[str, str] = {}
-    received_any: bool = False
+    received_any = False
     while True:
-        line: bytes = stdout.readline()
+        line = stdout.readline()
         if line in (b"", b"\r\n", b"\n"):
             break
         received_any = True
@@ -91,12 +91,12 @@ def iter_output(process: subprocess.Popen[bytes], stdout: BufferedReader) -> Ite
 
 
 def run_http_backend(request: HttpRequest, environ: dict[str, str]) -> StreamingHttpResponse:
-    process: subprocess.Popen[bytes] = subprocess.Popen(
+    process = subprocess.Popen(
         ["git", "http-backend"],
         env=environ,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
-    )  # stderr hérité : les erreurs de git apparaissent dans `dc logs backend`
+    ) 
     stdin = cast(BufferedWriter, process.stdin)
     stdout = cast(BufferedReader, process.stdout)
     if request.method == "POST":

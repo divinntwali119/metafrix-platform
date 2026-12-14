@@ -81,6 +81,7 @@ class Team(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     organisation = models.ForeignKey(Organisation, on_delete=models.CASCADE, related_name='teams', null=True, blank=True)
+    repo = models.ForeignKey('repositories.Repository', on_delete=models.CASCADE, related_name='team')
     image_profile = models.ImageField(upload_to='teams/images/', null=True, blank=True)
     
     class Meta:

@@ -19,7 +19,7 @@ def parse_basic_auth(header: str | None) -> tuple[str, str] | None:
     if scheme.lower() != "basic" or not payload:
         return None
     try:
-        decoded: str = base64.b64decode(payload, validate=True).decode("utf-8")
+        decoded = base64.b64decode(payload, validate=True).decode("utf-8")
     except (binascii.Error, UnicodeDecodeError):
         return None
     username, separator, token = decoded.partition(":")
